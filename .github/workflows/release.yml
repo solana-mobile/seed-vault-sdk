@@ -40,14 +40,6 @@ jobs:
         working-directory: ./js
         run: pnpm install --frozen-lockfile
 
-      - name: Publish to npm
-        working-directory: ./js
-        env:
-          # changeset publish creates annotated tags, which need a committer identity
-          GIT_COMMITTER_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        run: pnpm publish-packages
-
       - name: Generate GitHub App token
         id: app-token
         uses: actions/create-github-app-token@v3
@@ -55,6 +47,14 @@ jobs:
           app-id: ${{ secrets.PR_BOT_APP_ID }}
           private-key: ${{ secrets.PR_BOT_PRIVATE_KEY }}
           permission-contents: write
+
+      - name: Publish to npm
+        working-directory: ./js
+        env:
+          # changeset publish creates annotated tags, which need a committer identity
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: pnpm publish-packages
 
       - name: Create GitHub releases
         env:
