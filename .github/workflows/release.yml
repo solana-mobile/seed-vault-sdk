@@ -42,6 +42,10 @@ jobs:
 
       - name: Publish to npm
         working-directory: ./js
+        env:
+          # changeset publish creates annotated tags, which need a committer identity
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: pnpm publish-packages
 
       - name: Generate GitHub App token
