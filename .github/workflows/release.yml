@@ -60,8 +60,11 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          for tag in $(git tag --points-at HEAD); do
-            package_json=$(grep -lF "\"name\": \"${tag%@*}\"" js/packages/*/package.json)
+          # derive tags from package versions, not local tags, so a retry after a partial failure still creates the release
+          for package_json in js/packages/*/package.json; do
+            tag=$(jq -r 'select(.private != true) | "\(.name)@\(.version)"' "$package_json")
+            [ -n "$tag" ] || continue
+            gh release view "$tag" > /dev/null 2>&1 && continue
             awk -v heading="## ${tag##*@}" '$0 == heading {found=1; next} /^## / {found=0} found' \
               "$(dirname "$package_json")/CHANGELOG.md" > "$RUNNER_TEMP/notes.md"
             gh release create "$tag" --target "$GITHUB_SHA" --notes-file "$RUNNER_TEMP/notes.md"
