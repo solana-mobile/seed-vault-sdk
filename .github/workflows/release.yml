@@ -1,0 +1,64 @@
+name: Publish to npm
+
+on:
+  push:
+    branches: [ production ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  release:
+    if: ${{ !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    environment: Production
+    permissions:
+      contents: write
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+
+      - uses: pnpm/action-setup@v5
+        with:
+          cache: true
+          cache_dependency_path: 'js/pnpm-lock.yaml'
+          package_json_file: 'js/package.json'
+
+      - name: Install dependencies
+        working-directory: ./js
+        run: pnpm install --frozen-lockfile
+
+      - name: Publish to npm
+        working-directory: ./js
+        run: pnpm publish-packages
+
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.PR_BOT_APP_ID }}
+          private-key: ${{ secrets.PR_BOT_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Create GitHub releases
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          for tag in $(git tag --points-at HEAD); do
+            package_json=$(grep -lF "\"name\": \"${tag%@*}\"" js/packages/*/package.json)
+            awk -v heading="## ${tag##*@}" '$0 == heading {found=1; next} /^## / {found=0} found' \
+              "$(dirname "$package_json")/CHANGELOG.md" > "$RUNNER_TEMP/notes.md"
+            gh release create "$tag" --target "$GITHUB_SHA" --notes-file "$RUNNER_TEMP/notes.md"
+          done
