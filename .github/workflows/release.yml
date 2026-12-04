@@ -60,6 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
+          set -o pipefail
           # the pushed tag records the publishing commit; a missing tag is never guessed from HEAD
           for package_json in js/packages/*/package.json; do
             tag=$(jq -r 'select(.private != true) | "\(.name)@\(.version)"' "$package_json")
@@ -67,11 +68,13 @@ jobs:
             gh release view "$tag" > /dev/null 2>&1 && continue
             if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
               git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$tag"
-            elif ! git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            elif git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+              git fetch --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+            else
               echo "::error::$tag has no release and no tag; create the release manually at the commit that published it"
               exit 1
             fi
-            awk -v heading="## ${tag##*@}" '$0 == heading {found=1; next} /^## / {found=0} found' \
-              "$(dirname "$package_json")/CHANGELOG.md" > "$RUNNER_TEMP/notes.md"
+            git show "$tag:${package_json%/package.json}/CHANGELOG.md" \
+              | awk -v heading="## ${tag##*@}" '$0 == heading {found=1; next} /^## / {found=0} found' > "$RUNNER_TEMP/notes.md"
             gh release create "$tag" --verify-tag --notes-file "$RUNNER_TEMP/notes.md"
           done
