@@ -59,12 +59,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
+          # The changesets step leaves the checkout on the version PR branch, so read the pushed commit's manifests.
+          git checkout --force --detach "$GITHUB_SHA"
           unpublished=""
           for package_json in packages/*/package.json; do
             entry=$(jq -r 'select(.private != true) | "\(.name)@\(.version)"' "$package_json")
             [ -n "$entry" ] || continue
-            # An empty result means the version is not on npm yet.
-            [ -n "$(npm view "$entry" version 2>/dev/null)" ] || unpublished+="- \`$entry\`"$'\n'
+            if out=$(npm view "$entry" version 2>&1); then
+              [ -n "$out" ] || unpublished+="- \`$entry\`"$'\n'
+            elif grep -q E404 <<< "$out"; then
+              unpublished+="- \`$entry\`"$'\n'
+            else
+              echo "::error::npm view $entry failed: $out"
+              exit 1
+            fi
           done
           if [ -z "$unpublished" ]; then
             echo "::notice::Every package version is already on npm, nothing to promote"
