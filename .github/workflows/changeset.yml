@@ -53,3 +53,36 @@ jobs:
           cwd: ./js
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+
+      - name: Open the promotion PR to production
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          unpublished=""
+          for package_json in packages/*/package.json; do
+            entry=$(jq -r 'select(.private != true) | "\(.name)@\(.version)"' "$package_json")
+            [ -n "$entry" ] || continue
+            # An empty result means the version is not on npm yet.
+            [ -n "$(npm view "$entry" version 2>/dev/null)" ] || unpublished+="- \`$entry\`"$'\n'
+          done
+          if [ -z "$unpublished" ]; then
+            echo "::notice::Every package version is already on npm, nothing to promote"
+            exit 0
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/branches/production" > /dev/null 2>&1; then
+            echo "::notice::No production branch yet, skipping the promotion PR"
+            exit 0
+          fi
+          ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/production...main" --jq .ahead_by)
+          if [ "$ahead" = "0" ]; then
+            echo "::notice::production is up to date with main, nothing to promote"
+            exit 0
+          fi
+          body=$(printf 'Merging this publishes to npm latest:\n\n%s\nMerge it with a merge commit, not a squash or rebase.' "$unpublished")
+          existing=$(gh pr list --base production --head main --state open --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --body "$body"
+          else
+            gh pr create --base production --head main --title "Release to production" --body "$body"
+          fi
