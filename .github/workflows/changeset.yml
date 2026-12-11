@@ -51,6 +51,7 @@ jobs:
           commit: "chore: version packages"
           title: "Bump JS Packages"
           cwd: ./js
+          commitMode: github-api
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
