@@ -93,7 +93,7 @@ jobs:
             exit 0
           fi
           body=$(printf 'Merging this publishes to npm latest:\n\n%s\nMerge it with a merge commit, not a squash or rebase.' "$unpublished")
-          existing=$(gh pr list --base production --head main --state open --json number --jq '.[0].number')
+          existing=$(gh pr list --base production --head main --state open --json number,isCrossRepository --jq 'map(select(.isCrossRepository | not))[0].number // empty')
           if [ -n "$existing" ]; then
             gh pr edit "$existing" --body "$body"
           else
