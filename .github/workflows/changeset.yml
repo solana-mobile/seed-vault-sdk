@@ -1,4 +1,4 @@
-name: Create Release PR or Publish to npm
+name: Create Release PR
 
 on:
   push:
@@ -8,16 +8,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
+permissions: {}
 
 jobs:
-  release:
+  version-pr:
     if: ${{ !github.event.repository.fork }}
     runs-on: ubuntu-latest
-    environment: npm-publish
     defaults:
       run:
         working-directory: ./js
@@ -39,7 +35,6 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 24
-          registry-url: 'https://registry.npmjs.org'
 
       - uses: pnpm/action-setup@v5
         with:
@@ -50,12 +45,57 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Create Release PR or Publish to npm
+      - name: Create Release PR
         uses: changesets/action@001cd79f0a536e733315164543a727bdf2d70aff # v1.5.1
         with:
-          publish: pnpm publish-packages
           commit: "chore: version packages"
           title: "Bump JS Packages"
           cwd: ./js
+          commitMode: github-api
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+
+      - name: Open the promotion PR to production
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          # The changesets step leaves the checkout on the version PR branch, so read the pushed commit's manifests.
+          git checkout --force --detach "$GITHUB_SHA"
+          unpublished=""
+          for package_json in packages/*/package.json; do
+            entry=$(jq -r 'select(.private != true) | "\(.name)@\(.version)"' "$package_json")
+            [ -n "$entry" ] || continue
+            if out=$(npm view "$entry" version 2>&1); then
+              [ -n "$out" ] || unpublished+="- \`$entry\`"$'\n'
+            elif grep -q E404 <<< "$out"; then
+              unpublished+="- \`$entry\`"$'\n'
+            else
+              echo "::error::npm view $entry failed: $out"
+              exit 1
+            fi
+          done
+          if [ -z "$unpublished" ]; then
+            echo "::notice::Every package version is already on npm, nothing to promote"
+            exit 0
+          fi
+          if ! out=$(gh api "repos/$GITHUB_REPOSITORY/branches/production" 2>&1); then
+            if grep -q 'HTTP 404' <<< "$out"; then
+              echo "::notice::No production branch yet, skipping the promotion PR"
+              exit 0
+            fi
+            echo "::error::Branch lookup failed: $out"
+            exit 1
+          fi
+          ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/production...main" --jq .ahead_by)
+          if [ "$ahead" = "0" ]; then
+            echo "::notice::production is up to date with main, nothing to promote"
+            exit 0
+          fi
+          body=$(printf 'Merging this publishes to npm latest:\n\n%s\nMerge it with a merge commit, not a squash or rebase.' "$unpublished")
+          existing=$(gh pr list --base production --head main --state open --json number,isCrossRepository --jq 'map(select(.isCrossRepository | not))[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --body "$body"
+          else
+            gh pr create --base production --head main --title "Release to production" --body "$body"
+          fi
