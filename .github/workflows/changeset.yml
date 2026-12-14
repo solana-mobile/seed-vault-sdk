@@ -45,15 +45,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Pushes the version commit through the GitHub API, so GitHub signs it, as `main` requires.
       - name: Create Release PR
-        uses: changesets/action@001cd79f0a536e733315164543a727bdf2d70aff # v1.5.1
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          commit: "chore: version packages"
-          title: "Bump JS Packages"
+          github-token: ${{ steps.app-token.outputs.token }}
+          commit-message: "chore: version packages"
+          pr-title: "Bump JS Packages"
           cwd: ./js
-          commitMode: github-api
-        env:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
       - name: Open the promotion PR to production
         env:
