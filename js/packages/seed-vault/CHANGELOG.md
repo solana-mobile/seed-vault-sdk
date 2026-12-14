@@ -1,5 +1,11 @@
 # @solana-mobile/seed-vault-lib
 
+## 0.4.2
+
+### Patch Changes
+
+- 7314ec6: Republish through the production-branch npm pipeline.
+
 ## 0.4.1
 
 ### Patch Changes
