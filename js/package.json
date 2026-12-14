@@ -6,10 +6,10 @@
         "lint": "eslint .",
         "build": "turbo run build",
         "clean": "turbo run clean",
-        "publish-packages": "pnpm build && pnpm changeset publish --access public --no-git-checks"
+        "publish-packages": "pnpm build && pnpm changeset publish"
     },
     "devDependencies": {
-        "@changesets/cli": "^2.29.8",
+        "@changesets/cli": "3.0.3",
         "@types/node": "22.10.1",
         "@types/node-fetch": "^2.6.11",
         "@typescript-eslint/eslint-plugin": "^5.27.0",
